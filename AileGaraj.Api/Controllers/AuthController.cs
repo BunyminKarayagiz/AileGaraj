@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using AileGaraj.Api.Services.Verification.Interfaces;
 using AileGaraj.Api.Services.Verification.Requests;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AileGaraj.Api.Controllers;
 
@@ -19,20 +20,39 @@ public class AuthController : ControllerBase
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly SessionService _sessionService;
     private readonly IUserVerificationService _verificationService;
+    private readonly IEmailSender _emailSender;
+    private readonly IConfiguration _configuration;
+
+    public sealed class ForgotPasswordRequest
+    {
+        public string Email { get; set; } = string.Empty;
+    }
+
+    public sealed class ResetPasswordRequest
+    {
+        public string UserId { get; set; } = string.Empty;
+        public string Token { get; set; } = string.Empty;
+        public string NewPassword { get; set; } = string.Empty;
+    }
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         SessionService sessionService,
-        IUserVerificationService verificationService)
+        IUserVerificationService verificationService,
+        IEmailSender emailSender,
+        IConfiguration configuration)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _sessionService = sessionService;
         _verificationService = verificationService;
+        _emailSender = emailSender;
+        _configuration = configuration;
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
@@ -82,6 +102,7 @@ public class AuthController : ControllerBase
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginRequest request)
     {
@@ -91,6 +112,13 @@ public class AuthController : ControllerBase
 
         if (user == null || !user.IsActive)
             return Unauthorized(new { message = "E-posta veya şifre hatalı." });
+
+        if (!user.EmailConfirmed)
+            return Unauthorized(new
+            {
+                message = "Giriş yapmadan önce e-posta adresinizi doğrulayın.",
+                code = "EMAIL_NOT_CONFIRMED"
+            });
 
         var result = await _signInManager.CheckPasswordSignInAsync(
             user,
@@ -116,6 +144,7 @@ public class AuthController : ControllerBase
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh(RefreshTokenRequest request)
     {
@@ -178,6 +207,83 @@ public class AuthController : ControllerBase
         return userName;
     }
 
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(
+        [FromBody] ForgotPasswordRequest request)
+    {
+        var normalizedEmail = request.Email?.Trim();
+
+        if (!string.IsNullOrEmpty(normalizedEmail))
+        {
+            var user = await _userManager.FindByEmailAsync(normalizedEmail);
+
+            if (user is not null && user.IsActive)
+            {
+                var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+                var frontendBaseUrl = _configuration["Frontend:BaseUrl"]
+                    ?? "http://localhost:5173";
+                var resetUrl =
+                    $"{frontendBaseUrl.TrimEnd('/')}/reset-password" +
+                    $"?userId={Uri.EscapeDataString(user.Id)}" +
+                    $"&token={Uri.EscapeDataString(token)}";
+
+                await _emailSender.SendAsync(
+                    user.Email!,
+                    "AileGaraj - Şifre Sıfırlama",
+                    $"""
+                    <div style="font-family:Arial,sans-serif;padding:24px;color:#240046;">
+                        <h2>Şifre sıfırlama isteği</h2>
+                        <p>AileGaraj hesabınız için şifre sıfırlama bağlantısı oluşturuldu.</p>
+                        <p><a href="{resetUrl}" style="display:inline-block;padding:12px 18px;background:#5A189A;color:#fff;text-decoration:none;border-radius:10px;">Şifremi Sıfırla</a></p>
+                        <p style="color:#64748b;font-size:13px;">Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın.</p>
+                    </div>
+                    """);
+            }
+        }
+
+        return Ok(new
+        {
+            message = "Eğer bu e-posta adresine bağlı aktif bir hesap varsa şifre sıfırlama bağlantısı gönderildi."
+        });
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.UserId) ||
+            string.IsNullOrWhiteSpace(request.Token))
+            return BadRequest(new { message = "Sıfırlama bilgileri eksik." });
+
+        var user = await _userManager.FindByIdAsync(request.UserId);
+        if (user is null || !user.IsActive)
+            return BadRequest(new { message = "Şifre sıfırlama isteği geçersiz." });
+
+        var result = await _userManager.ResetPasswordAsync(
+            user,
+            request.Token,
+            request.NewPassword);
+
+        if (!result.Succeeded)
+            return BadRequest(new
+            {
+                message = "Şifre sıfırlanamadı.",
+                errors = result.Errors.Select(x => x.Description)
+            });
+
+        await _userManager.UpdateSecurityStampAsync(user);
+        await _sessionService.RevokeAllSessionsAsync(user.Id);
+
+        return Ok(new
+        {
+            message = "Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz."
+        });
+    }
+
     [HttpPost("verify-email")]
     [AllowAnonymous]
     public async Task<IActionResult> VerifyEmail(
@@ -216,6 +322,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("resend-verification")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> ResendVerification(
     [FromBody] ResendVerificationRequest request)
     {

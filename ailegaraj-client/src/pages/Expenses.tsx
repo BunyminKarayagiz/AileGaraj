@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 
 import api from "../services/api";
+import { ConfirmDialog } from "../components/UI";
 
 interface Expense {
     id: number;
@@ -161,6 +162,8 @@ export default function Expenses() {
     const [showInactiveCategories, setShowInactiveCategories] = useState(false);
     const [categoryError, setCategoryError] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
+    const [categoryToDeactivate, setCategoryToDeactivate] =
+        useState<number | null>(null);
 
     // Giderler
     const { data: expenses = [], isLoading: expensesLoading, error: expensesError } =
@@ -345,6 +348,7 @@ export default function Expenses() {
             queryClient.invalidateQueries({
                 queryKey: ["all-expense-categories"],
             });
+            setCategoryToDeactivate(null);
         },
         onError: (error) => {
             setCategoryError(getErrorMessage(error));
@@ -996,17 +1000,9 @@ export default function Expenses() {
                                                                     </button>
 
                                                                     <button
-                                                                        onClick={() => {
-                                                                            if (
-                                                                                window.confirm(
-                                                                                    "Bu kategoriyi pasifleştirmek istiyor musunuz?"
-                                                                                )
-                                                                            ) {
-                                                                                deactivateCategoryMutation.mutate(
-                                                                                    category.id
-                                                                                );
-                                                                            }
-                                                                        }}
+                                                                        onClick={() =>
+                                                                            setCategoryToDeactivate(category.id)
+                                                                        }
                                                                         disabled={
                                                                             deactivateCategoryMutation.isPending
                                                                         }
@@ -1061,6 +1057,25 @@ export default function Expenses() {
                     </div>
                 </div>
             )}
+
+            <ConfirmDialog
+                open={categoryToDeactivate !== null}
+                title="Gider Kategorisini Pasifleştir"
+                description={
+                    categoryToDeactivate === null
+                        ? ""
+                        : `"${allCategories.find((category) => category.id === categoryToDeactivate)?.name ?? ""}" kategorisini pasifleştirmek istediğinize emin misiniz?`
+                }
+                confirmLabel="Pasifleştir"
+                danger
+                loading={deactivateCategoryMutation.isPending}
+                onConfirm={() => {
+                    if (categoryToDeactivate !== null) {
+                        deactivateCategoryMutation.mutate(categoryToDeactivate);
+                    }
+                }}
+                onCancel={() => setCategoryToDeactivate(null)}
+            />
 
             {/* Create / Edit Modal */}
             {isFormOpen && (

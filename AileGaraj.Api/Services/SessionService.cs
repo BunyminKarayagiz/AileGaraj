@@ -87,6 +87,13 @@ public class SessionService
         if (session == null)
             return null;
 
+        if (!session.User.EmailConfirmed)
+        {
+            session.RevokedAt = now;
+            await _context.SaveChangesAsync();
+            return null;
+        }
+
         if (!session.User.IsActive ||
             session.ExpiresAt <= now ||
             session.LastActivityAt.Add(IdleTimeout) <= now)
@@ -126,6 +133,19 @@ public class SessionService
             return;
 
         session.RevokedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task RevokeAllSessionsAsync(string userId)
+    {
+        var now = DateTime.UtcNow;
+        var sessions = await _context.ActiveSessions
+            .Where(x => x.UserId == userId && x.RevokedAt == null)
+            .ToListAsync();
+
+        foreach (var session in sessions)
+            session.RevokedAt = now;
+
         await _context.SaveChangesAsync();
     }
 

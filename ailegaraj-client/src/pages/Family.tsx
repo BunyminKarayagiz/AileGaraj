@@ -28,6 +28,7 @@ import {
 } from "@tanstack/react-query";
 
 import api from "../services/api";
+import { ConfirmDialog } from "../components/UI";
 
 // Types
 
@@ -172,6 +173,11 @@ export default function Family() {
 
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
+    const [familyConfirmation, setFamilyConfirmation] = useState<
+        | { kind: "remove"; member: FamilyMember }
+        | { kind: "leave" }
+        | null
+    >(null);
 
     // Aile bilgilerini getir
 
@@ -438,26 +444,13 @@ export default function Family() {
     // Üyeyi aileden çıkarma
 
     const handleRemoveMember = (member: FamilyMember) => {
-        const confirmed = window.confirm(
-            `${member.firstName} ${member.lastName} adlı üyeyi aileden çıkarmak istediğine emin misin?`
-        );
-
-        if (!confirmed) return;
-
-        removeMemberMutation.mutate(member.id);
+        setFamilyConfirmation({ kind: "remove", member });
     };
 
     const handleLeaveFamily = () => {
-        const confirmed = window.confirm(
-            "Bu aileden ayrılmak istediğine emin misin? Ayrıldıktan sonra aile bilgilerine ve araçlara erişimin olmayacak."
-        );
-
-        if (!confirmed) return;
-
+        setFamilyConfirmation({ kind: "leave" });
         setError("");
         setSuccess("");
-
-        leaveFamilyMutation.mutate();
     };
 
     // İzin modalını açma
@@ -1001,6 +994,27 @@ export default function Family() {
                     </div>
                 </div>
             )}
+            <ConfirmDialog
+                open={familyConfirmation !== null}
+                title={familyConfirmation?.kind === "leave" ? "Aileden ayrıl" : "Üyeyi aileden çıkar"}
+                description={
+                    familyConfirmation?.kind === "remove"
+                        ? `${familyConfirmation.member.firstName} ${familyConfirmation.member.lastName} adlı üyeyi aileden çıkarmak istediğine emin misin?`
+                        : "Bu aileden ayrılmak istediğine emin misin? Ayrıldıktan sonra aile bilgilerine ve araçlara erişimin olmayacak."
+                }
+                confirmLabel={familyConfirmation?.kind === "leave" ? "Aileden Ayrıl" : "Üyeyi Çıkar"}
+                danger
+                loading={removeMemberMutation.isPending || leaveFamilyMutation.isPending}
+                onCancel={() => setFamilyConfirmation(null)}
+                onConfirm={() => {
+                    if (familyConfirmation?.kind === "remove") {
+                        removeMemberMutation.mutate(familyConfirmation.member.id);
+                    } else if (familyConfirmation?.kind === "leave") {
+                        leaveFamilyMutation.mutate();
+                    }
+                    setFamilyConfirmation(null);
+                }}
+            />
         </div>
     );
 }

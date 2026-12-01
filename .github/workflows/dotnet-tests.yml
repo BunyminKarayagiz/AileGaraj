@@ -1,0 +1,38 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.x
+          cache: npm
+          cache-dependency-path: ailegaraj-client/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: ailegaraj-client
+        run: npm ci
+      - name: Lint frontend
+        working-directory: ailegaraj-client
+        run: npm run lint
+      - name: Build frontend
+        working-directory: ailegaraj-client
+        run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Run API tests
+        run: dotnet test AileGaraj.Api.Tests/AileGaraj.Api.Tests.csproj --configuration Release

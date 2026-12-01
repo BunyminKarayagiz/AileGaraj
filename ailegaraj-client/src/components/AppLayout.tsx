@@ -53,8 +53,10 @@ export default function AppLayout() {
         ? adminNavigation
         : userNavigation;
 
-    const currentPage = navigation.find(
-        (item) => item.path === location.pathname
+    const currentPage = navigation.find((item) =>
+        item.path === "/admin"
+            ? location.pathname === "/admin"
+            : location.pathname.startsWith(`${item.path}/`) || location.pathname === item.path
     );
 
     const handleLogout = async () => {

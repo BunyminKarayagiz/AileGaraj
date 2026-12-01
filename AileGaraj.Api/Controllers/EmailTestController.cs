@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace AileGaraj.Api.Controllers;
 
-[Authorize]
+[Authorize(Roles = "SuperAdmin")]
 [ApiController]
 [Route("api/[controller]")]
 public class EmailTestController : ControllerBase

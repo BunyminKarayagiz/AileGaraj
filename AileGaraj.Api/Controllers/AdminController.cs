@@ -58,13 +58,14 @@ public class AdminController : ControllerBase
         // Giderler
         var totalExpenses = await _context.Expenses.CountAsync();
 
-        var activeExpenses = await _context.Expenses
+        var activeExpenseCount = await _context.Expenses.CountAsync(x => x.IsActive);
+        var passiveExpenseCount = await _context.Expenses.CountAsync(x => !x.IsActive);
+        var activeExpenseAmount = await _context.Expenses
             .Where(x => x.IsActive)
-            .ToListAsync();
-
-        var passiveExpenses = await _context.Expenses
+            .SumAsync(x => (decimal?)x.Amount) ?? 0;
+        var passiveExpenseAmount = await _context.Expenses
             .Where(x => !x.IsActive)
-            .ToListAsync();
+            .SumAsync(x => (decimal?)x.Amount) ?? 0;
 
         // Kategori dağılımı (aktif giderler)
         var expenseCategoryStats = await _context.Expenses
@@ -139,10 +140,10 @@ public class AdminController : ControllerBase
                 Expenses = new
                 {
                     Total = totalExpenses,
-                    Active = activeExpenses.Count,
-                    Inactive = passiveExpenses.Count,
-                    ActiveAmount = activeExpenses.Sum(x => x.Amount),
-                    InactiveAmount = passiveExpenses.Sum(x => x.Amount),
+                    Active = activeExpenseCount,
+                    Inactive = passiveExpenseCount,
+                    ActiveAmount = activeExpenseAmount,
+                    InactiveAmount = passiveExpenseAmount,
                     CategoryDistribution = expenseCategoryStats
                 }
             },

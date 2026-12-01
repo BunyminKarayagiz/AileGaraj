@@ -142,11 +142,12 @@ public class ReservationsController : FamilyBaseController
         if (!await TryAcquireVehicleLockAsync(vehicle.Id))
             return Conflict(new { message = LockBusyMessage });
 
-        var hasConflict = await _context.Reservations.AnyAsync(x =>
-            x.VehicleId == request.VehicleId &&
-            x.Status == ReservationStatus.Reserved &&
-            request.StartDate < x.EndDate &&
-            request.EndDate > x.StartDate);
+        var hasConflict = await _context.Reservations
+            .Overlapping(
+                request.VehicleId,
+                request.StartDate,
+                request.EndDate)
+            .AnyAsync();
 
         if (hasConflict)
             return BadRequest(new
@@ -220,11 +221,10 @@ public class ReservationsController : FamilyBaseController
         }
         else
         {
-            // Başkasının rezervasyonunu yalnızca FamilyAdmin
-            // veya SuperAdmin düzenleyebilir.
-            hasPermission =
-                CurrentMembership.Role == FamilyRoles.Admin ||
-                User.IsInRole("SuperAdmin");
+            hasPermission = await _familyAuthorizationService
+                .HasPermissionAsync(
+                    User,
+                    PermissionCodes.ReservationEditOthers);
         }
 
         if (!hasPermission)
@@ -255,12 +255,13 @@ public class ReservationsController : FamilyBaseController
             });
 
         // Aynı araç için başka bir rezervasyonla çakışma kontrolü.
-        var hasConflict = await _context.Reservations.AnyAsync(x =>
-            x.Id != id &&
-            x.VehicleId == reservation.VehicleId &&
-            x.Status == ReservationStatus.Reserved &&
-            request.StartDate < x.EndDate &&
-            request.EndDate > x.StartDate);
+        var hasConflict = await _context.Reservations
+            .Overlapping(
+                reservation.VehicleId,
+                request.StartDate,
+                request.EndDate,
+                excludingReservationId: id)
+            .AnyAsync();
 
         if (hasConflict)
             return BadRequest(new
