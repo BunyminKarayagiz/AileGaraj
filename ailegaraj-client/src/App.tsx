@@ -5,29 +5,32 @@ import {
     Route,
     Routes,
 } from "react-router-dom";
+import { lazy, Suspense } from "react";
 
 import { useAuth } from "./context/AuthContext";
 import AppLayout from "./components/AppLayout";
 
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Dashboard from "./pages/Dashboard";
-import Family from "./pages/Family";
-import Vehicles from "./pages/Vehicles";
-import VehicleCreate from "./pages/VehicleCreate";
-import Reservations from "./pages/Reservations";
-import Expenses from "./pages/Expenses";
-import Reports from "./pages/Reports";
-import VerifyEmail from "./pages/VerifyEmail";
-import CheckEmail from "./pages/CheckEmail";
-import Admin from "./pages/Admin";
-import AdminFamilies from "./pages/AdminFamilies";
-import AdminFamilyDetail from "./pages/AdminFamilyDetail";
-import AdminUsers from "./pages/AdminUsers";
-import AdminVehicles from "./pages/AdminVehicles";
-import AdminReservations from "./pages/AdminReservations";
-import AdminExpenses from "./pages/AdminExpenses";
-import AdminLogs from "./pages/AdminLogs";
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Family = lazy(() => import("./pages/Family"));
+const Vehicles = lazy(() => import("./pages/Vehicles"));
+const VehicleCreate = lazy(() => import("./pages/VehicleCreate"));
+const Reservations = lazy(() => import("./pages/Reservations"));
+const Expenses = lazy(() => import("./pages/Expenses"));
+const Reports = lazy(() => import("./pages/Reports"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
+const CheckEmail = lazy(() => import("./pages/CheckEmail"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Admin = lazy(() => import("./pages/Admin"));
+const AdminFamilies = lazy(() => import("./pages/AdminFamilies"));
+const AdminFamilyDetail = lazy(() => import("./pages/AdminFamilyDetail"));
+const AdminUsers = lazy(() => import("./pages/AdminUsers"));
+const AdminVehicles = lazy(() => import("./pages/AdminVehicles"));
+const AdminReservations = lazy(() => import("./pages/AdminReservations"));
+const AdminExpenses = lazy(() => import("./pages/AdminExpenses"));
+const AdminLogs = lazy(() => import("./pages/AdminLogs"));
 
 function AppRoutes() {
     const { user, isAuthenticated } = useAuth();
@@ -40,6 +43,11 @@ function AppRoutes() {
         : "/dashboard";
 
     return (
+        <Suspense fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#f8f8fc]">
+                <div className="h-9 w-9 animate-spin rounded-full border-4 border-purple-100 border-t-[#5A189A]" />
+            </div>
+        }>
         <Routes>
             <Route
                 path="/login"
@@ -61,6 +69,8 @@ function AppRoutes() {
 
             <Route path="/verify-email" element={<VerifyEmail />} />
             <Route path="/check-email" element={<CheckEmail />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
 
             <Route
                 element={
@@ -153,6 +163,7 @@ function AppRoutes() {
                 }
             />
         </Routes>
+        </Suspense>
     );
 }
 

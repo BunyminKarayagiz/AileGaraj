@@ -27,6 +27,8 @@ import {
     FileText,
 } from "lucide-react";
 import axios from "axios";
+import { motion } from "framer-motion";
+import { ConfirmDialog } from "../components/UI";
 
 import api from "../services/api";
 
@@ -136,6 +138,32 @@ const statusColors: Record<number, string> = {
     3: "bg-red-500",
 };
 
+const dailyStatusStyles: Record<number, {
+    card: string;
+    time: string;
+    badge: string;
+    accent: string;
+}> = {
+    1: {
+        card: "border-purple-200 bg-gradient-to-r from-white via-white to-purple-50/70 hover:border-[#974CE0]/50",
+        time: "bg-purple-100 text-[#5A189A]",
+        badge: "bg-purple-100 text-[#5A189A]",
+        accent: "bg-[#974CE0]",
+    },
+    2: {
+        card: "border-emerald-200 bg-gradient-to-r from-white via-white to-emerald-50/70 hover:border-emerald-400/60",
+        time: "bg-emerald-100 text-emerald-700",
+        badge: "bg-emerald-100 text-emerald-700",
+        accent: "bg-emerald-500",
+    },
+    3: {
+        card: "border-red-200 bg-gradient-to-r from-white via-white to-red-50/70 opacity-75 hover:border-red-400/60",
+        time: "bg-red-100 text-red-600",
+        badge: "bg-red-100 text-red-600",
+        accent: "bg-red-500",
+    },
+};
+
 function startOfDay(date: Date) {
     const result = new Date(date);
     result.setHours(0, 0, 0, 0);
@@ -203,6 +231,7 @@ export default function Reservations() {
         useState<StatusFilter>("all");
     const [selectedReservation, setSelectedReservation] =
         useState<Reservation | null>(null);
+    const [showCancelConfirmation, setShowCancelConfirmation] = useState(false);
 
     const {
         data: vehicles = [],
@@ -287,11 +316,11 @@ export default function Reservations() {
         },
     });
 
-    const openCreateModal = () => {
+    const openCreateModal = (vehicleId?: number) => {
         setFormMode("create");
         setFormData({
             ...emptyForm,
-            vehicleId: vehicles[0]?.id ?? 0,
+            vehicleId: vehicleId ?? vehicles[0]?.id ?? 0,
         });
         setFormError("");
         setShowFormModal(true);
@@ -415,8 +444,6 @@ export default function Reservations() {
         };
     }, [view, selectedDate]);
 
-    const timelineWidth = range.count * range.unitWidth;
-
     const visibleReservations = useMemo(() => {
         return reservations.filter((reservation) => {
             if (statusFilter === "active") {
@@ -434,65 +461,6 @@ export default function Reservations() {
             return true;
         });
     }, [reservations, statusFilter]);
-
-    const getReservationsForVehicle = (vehicleId: number) => {
-        return visibleReservations.filter(
-            (reservation) =>
-                reservation.vehicleId === vehicleId &&
-                new Date(reservation.startDate) < range.end &&
-                new Date(reservation.endDate) > range.start
-        );
-    };
-
-    const getReservationPosition = (reservation: Reservation) => {
-        const start = new Date(reservation.startDate);
-        const end = new Date(reservation.endDate);
-
-        const visibleStart = Math.max(
-            start.getTime(),
-            range.start.getTime()
-        );
-
-        const visibleEnd = Math.min(
-            end.getTime(),
-            range.end.getTime()
-        );
-
-        const totalMinutes =
-            (range.end.getTime() - range.start.getTime()) / 60000;
-
-        const startMinutes =
-            (visibleStart - range.start.getTime()) / 60000;
-
-        const durationMinutes =
-            (visibleEnd - visibleStart) / 60000;
-
-        return {
-            left: (startMinutes / totalMinutes) * 100,
-            width: (durationMinutes / totalMinutes) * 100,
-        };
-    };
-
-    const getTimelineLabels = () => {
-        if (view === "day") {
-            return Array.from({ length: 24 }, (_, index) => ({
-                label: `${String(index).padStart(2, "0")}:00`,
-                left: (index / 24) * 100,
-            }));
-        }
-
-        if (view === "week") {
-            return Array.from({ length: 7 }, (_, index) => ({
-                label: formatShortDate(addDays(range.start, index)),
-                left: (index / 7) * 100,
-            }));
-        }
-
-        return Array.from({ length: range.count }, (_, index) => ({
-            label: String(index + 1),
-            left: (index / range.count) * 100,
-        }));
-    };
 
     const navigateDate = (direction: number) => {
         const next = new Date(selectedDate);
@@ -524,6 +492,27 @@ export default function Reservations() {
             year: "numeric",
         });
     };
+
+    const getMonthCells = () => {
+        const first = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+        const gridStart = startOfWeek(first);
+        return Array.from({ length: 42 }, (_, index) => addDays(gridStart, index));
+    };
+
+    const getReservationsForDay = (day: Date) => {
+        const start = startOfDay(day);
+        const end = addDays(start, 1);
+
+        return visibleReservations.filter((reservation) =>
+            new Date(reservation.startDate) < end &&
+            new Date(reservation.endDate) > start
+        );
+    };
+
+    const isSameDay = (left: Date, right: Date) =>
+        left.getFullYear() === right.getFullYear() &&
+        left.getMonth() === right.getMonth() &&
+        left.getDate() === right.getDate();
 
     const activeCount = reservations.filter(
         (x) => x.status === 1
@@ -601,7 +590,7 @@ export default function Reservations() {
                         </button>
 
                         <button
-                            onClick={openCreateModal}
+                            onClick={() => openCreateModal()}
                             disabled={vehicles.length === 0}
                             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#5A189A] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-purple-900/15 transition hover:-translate-y-0.5 hover:bg-[#240046] disabled:cursor-not-allowed disabled:opacity-50"
                         >
@@ -804,117 +793,174 @@ export default function Reservations() {
                             </button>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <div
-                                className="min-w-full"
-                                style={{ minWidth: `${240 + timelineWidth}px` }}
-                            >
-                                {/* Timeline labels */}
-                                <div className="flex border-b border-gray-100 bg-gray-50/80">
-                                    <div className="sticky left-0 z-20 flex w-[240px] shrink-0 items-center border-r border-gray-100 bg-gray-50/95 px-5 py-4 text-xs font-bold uppercase tracking-wider text-gray-400">
-                                        Araçlar
-                                    </div>
-
-                                    <div
-                                        className="relative h-14"
-                                        style={{ width: timelineWidth }}
-                                    >
-                                        {getTimelineLabels().map((item, index) => (
-                                            <div
-                                                key={index}
-                                                className="absolute inset-y-0 flex items-center border-l border-gray-200 pl-2 text-xs font-semibold text-gray-500"
-                                                style={{ left: `${item.left}%` }}
-                                            >
-                                                {item.label}
+                        <div>
+                            {view === "month" && (
+                                <div className="p-3 sm:p-5">
+                                    <div className="grid grid-cols-7 overflow-hidden rounded-2xl border border-slate-200 bg-slate-200/60 gap-px">
+                                        {["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"].map((day) => (
+                                            <div key={day} className="bg-slate-50 px-2 py-3 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                                {day}
                                             </div>
                                         ))}
+                                        {getMonthCells().map((day) => {
+                                            const dayReservations = getReservationsForDay(day);
+                                            const inMonth = day.getMonth() === selectedDate.getMonth();
+                                            const isToday = isSameDay(day, new Date());
+
+                                            return (
+                                                <button
+                                                    key={day.toISOString()}
+                                                    onClick={() => {
+                                                        setSelectedDate(day);
+                                                        setView("day");
+                                                    }}
+                                                    className={`min-h-[112px] bg-white p-2 text-left align-top transition hover:z-10 hover:bg-purple-50/60 sm:min-h-[126px] sm:p-3 ${inMonth ? "" : "opacity-45"}`}
+                                                >
+                                                    <span className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${isToday ? "bg-[#5A189A] text-white" : "text-slate-600"}`}>
+                                                        {day.getDate()}
+                                                    </span>
+                                                    <div className="mt-2 space-y-1.5">
+                                                        {dayReservations.slice(0, 3).map((reservation) => (
+                                                            <span
+                                                                key={reservation.id}
+                                                                onClick={(event) => {
+                                                                    event.stopPropagation();
+                                                                    setSelectedReservation(reservation);
+                                                                }}
+                                                                className={`block truncate rounded-md px-1.5 py-1 text-[9px] font-bold sm:text-[10px] ${reservation.status === 1
+                                                                    ? "bg-purple-100 text-[#5A189A]"
+                                                                    : reservation.status === 2
+                                                                        ? "bg-emerald-100 text-emerald-700"
+                                                                        : "bg-red-100 text-red-600"
+                                                                    }`}
+                                                            >
+                                                                {formatTime(new Date(reservation.startDate))} {reservation.vehicleBrand}
+                                                            </span>
+                                                        ))}
+                                                        {dayReservations.length > 3 && (
+                                                            <span className="block text-[10px] font-semibold text-slate-400">
+                                                                +{dayReservations.length - 3} daha
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 </div>
+                            )}
 
-                                {/* Vehicle rows */}
-                                {vehicles.map((vehicle) => {
-                                    const vehicleReservations =
-                                        getReservationsForVehicle(vehicle.id);
-
-                                    return (
-                                        <div
-                                            key={vehicle.id}
-                                            className="group flex border-b border-gray-100 transition last:border-b-0 hover:bg-purple-50/20"
-                                        >
-                                            <div className="sticky left-0 z-10 flex w-[240px] shrink-0 flex-col justify-center border-r border-gray-100 bg-white px-5 py-4 transition group-hover:bg-[#fcfaff]">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-[#5A189A]">
-                                                        <Car size={19} />
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <p className="truncate text-sm font-bold text-[#240046]">
-                                                            {vehicle.brand} {vehicle.model}
-                                                        </p>
-                                                        <p className="mt-1 text-xs font-medium tracking-wide text-gray-400">
-                                                            {vehicle.plateNumber}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <div className="mt-3 flex items-center gap-1.5 text-[11px] text-gray-400">
-                                                    <CalendarDays size={12} />
-                                                    {vehicleReservations.length} rezervasyon
-                                                </div>
-                                            </div>
-
-                                            <div
-                                                className="relative h-[88px] shrink-0"
-                                                style={{
-                                                    width: timelineWidth,
-                                                    backgroundImage:
-                                                        view === "day"
-                                                            ? "repeating-linear-gradient(to right, transparent 0, transparent 29px, #f0edf4 29px, #f0edf4 30px)"
-                                                            : view === "week"
-                                                                ? "repeating-linear-gradient(to right, transparent 0, transparent 23px, #f0edf4 23px, #f0edf4 24px)"
-                                                                : "repeating-linear-gradient(to right, transparent 0, transparent 43px, #f0edf4 43px, #f0edf4 44px)",
-                                                }}
-                                            >
-                                                {vehicleReservations.map((reservation) => {
-                                                    const position =
-                                                        getReservationPosition(reservation);
-
-                                                    return (
+                            {view === "week" && (
+                                <div className="grid grid-cols-1 gap-px overflow-hidden bg-slate-200 md:grid-cols-7">
+                                    {Array.from({ length: 7 }, (_, index) => addDays(range.start, index)).map((day) => {
+                                        const dayReservations = getReservationsForDay(day);
+                                        return (
+                                            <div key={day.toISOString()} className="min-h-[360px] bg-white p-3">
+                                                <button
+                                                    onClick={() => {
+                                                        setSelectedDate(day);
+                                                        setView("day");
+                                                    }}
+                                                    className={`mb-4 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left ${isSameDay(day, new Date()) ? "bg-[#5A189A] text-white" : "bg-slate-50 text-slate-600"}`}
+                                                >
+                                                    <span className="text-xs font-bold">{day.toLocaleDateString("tr-TR", { weekday: "short" })}</span>
+                                                    <span className="text-lg font-bold">{day.getDate()}</span>
+                                                </button>
+                                                <div className="space-y-2">
+                                                    {dayReservations.map((reservation) => (
                                                         <button
                                                             key={reservation.id}
-                                                            onClick={() =>
-                                                                setSelectedReservation(reservation)
-                                                            }
-                                                            title={`${reservation.memberName} · ${reservation.destination}`}
-                                                            className={`absolute top-4 flex h-[56px] min-w-1 flex-col justify-center overflow-hidden rounded-xl border border-white/20 px-3 text-left text-white shadow-sm transition hover:z-10 hover:brightness-110 hover:shadow-md ${reservation.status === 1
-                                                                    ? "bg-gradient-to-r from-[#5A189A] to-[#974CE0]"
-                                                                    : reservation.status === 2
-                                                                        ? "bg-gradient-to-r from-emerald-600 to-emerald-500"
-                                                                        : "bg-gradient-to-r from-red-500 to-rose-400"
-                                                                }`}
-                                                            style={{
-                                                                left: `${position.left}%`,
-                                                                width: `${position.width}%`,
-                                                            }}
+                                                            onClick={() => setSelectedReservation(reservation)}
+                                                            className={`w-full rounded-xl border-l-4 p-3 text-left ${reservation.status === 1 ? "border-[#974CE0] bg-purple-50" : reservation.status === 2 ? "border-emerald-500 bg-emerald-50" : "border-red-500 bg-red-50"}`}
                                                         >
-                                                            {position.width > 5 && (
-                                                                <>
-                                                                    <span className="truncate text-xs font-bold">
-                                                                        {reservation.memberName}
-                                                                    </span>
-                                                                    {position.width > 10 && (
-                                                                        <span className="mt-0.5 truncate text-[10px] text-white/80">
-                                                                            {reservation.destination}
-                                                                        </span>
-                                                                    )}
-                                                                </>
-                                                            )}
+                                                            <p className="text-[10px] font-bold text-slate-400">{formatTime(new Date(reservation.startDate))}</p>
+                                                            <p className="mt-1 truncate text-xs font-bold text-[#240046]">{reservation.vehicleBrand} {reservation.vehicleModel}</p>
+                                                            <p className="mt-1 truncate text-[10px] text-slate-500">{reservation.destination}</p>
                                                         </button>
+                                                    ))}
+                                                    {dayReservations.length === 0 && (
+                                                        <p className="pt-12 text-center text-xs text-slate-300">Boş gün</p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+
+                            {view === "day" && (
+                                <div className="grid gap-4 p-4 lg:grid-cols-[220px_1fr] sm:p-6">
+                                    <aside className="space-y-3">
+                                        {vehicles.map((vehicle) => (
+                                            <button
+                                                key={vehicle.id}
+                                                onClick={() => {
+                                                    openCreateModal(vehicle.id);
+                                                }}
+                                                className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-[#974CE0]/40 hover:bg-purple-50/40"
+                                            >
+                                                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 text-[#5A189A]"><Car size={18} /></span>
+                                                <span className="min-w-0"><span className="block truncate text-sm font-bold text-[#240046]">{vehicle.brand} {vehicle.model}</span><span className="text-[11px] text-slate-400">{vehicle.plateNumber}</span></span>
+                                            </button>
+                                        ))}
+                                    </aside>
+                                    <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-3 sm:p-5">
+                                        <div className="mb-4 flex items-center justify-between">
+                                            <div><p className="text-xs font-bold uppercase tracking-wider text-slate-400">Günlük plan</p><p className="mt-1 font-bold text-[#240046]">{rangeTitle()}</p></div>
+                                            <span className="rounded-full bg-purple-100 px-3 py-1 text-xs font-bold text-[#5A189A]">{getReservationsForDay(selectedDate).length} rezervasyon</span>
+                                        </div>
+                                        <div className="space-y-3">
+                                            {[...getReservationsForDay(selectedDate)]
+                                                .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())
+                                                .map((reservation) => {
+                                                    const style = dailyStatusStyles[reservation.status] ?? dailyStatusStyles[1];
+
+                                                    return (
+                                                        <motion.button
+                                                            key={reservation.id}
+                                                            initial={{ opacity: 0, y: 8 }}
+                                                            animate={{ opacity: 1, y: 0 }}
+                                                            transition={{ duration: 0.22 }}
+                                                            onClick={() => setSelectedReservation(reservation)}
+                                                            className={`relative grid w-full grid-cols-[72px_1fr] gap-3 overflow-hidden rounded-2xl border p-3 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md sm:grid-cols-[88px_1fr] ${style.card}`}
+                                                        >
+                                                            <span className={`absolute bottom-0 left-0 top-0 w-1 ${style.accent}`} />
+                                                            <span className={`flex h-full min-h-[70px] flex-col items-center justify-center rounded-xl ${style.time}`}>
+                                                                <span className="text-sm font-bold">{formatTime(new Date(reservation.startDate))}</span>
+                                                                <span className="mt-1 text-[10px] opacity-70">{formatTime(new Date(reservation.endDate))}</span>
+                                                            </span>
+                                                            <span className="min-w-0 py-1 pl-1">
+                                                                <span className="flex items-start justify-between gap-2">
+                                                                    <span className="truncate text-sm font-bold text-[#240046]">
+                                                                        {reservation.vehicleBrand} {reservation.vehicleModel} · {reservation.plateNumber}
+                                                                    </span>
+                                                                    <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-bold ${style.badge}`}>
+                                                                        {statusLabels[reservation.status]}
+                                                                    </span>
+                                                                </span>
+                                                                <span className="mt-1 block truncate text-xs text-slate-500">
+                                                                    <MapPin size={12} className="mr-1 inline" />
+                                                                    {reservation.destination}
+                                                                </span>
+                                                                <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2 py-1 text-[10px] font-bold text-slate-500 ring-1 ring-slate-200/70">
+                                                                    <UserRound size={11} />
+                                                                    {reservation.memberName}
+                                                                </span>
+                                                            </span>
+                                                        </motion.button>
                                                     );
                                                 })}
-                                            </div>
+                                            {getReservationsForDay(selectedDate).length === 0 && (
+                                                <div className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white text-center">
+                                                    <CalendarDays size={28} className="text-slate-300" />
+                                                    <p className="mt-3 text-sm font-bold text-slate-500">Bu gün için rezervasyon yok</p>
+                                                    <button onClick={() => openCreateModal()} disabled={vehicles.length === 0} className="mt-4 rounded-xl bg-[#5A189A] px-4 py-2 text-xs font-semibold text-white">Rezervasyon ekle</button>
+                                                </div>
+                                            )}
                                         </div>
-                                    );
-                                })}
-                            </div>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -934,6 +980,21 @@ export default function Reservations() {
                 </section>
             </main>
 
+            {selectedReservation && (
+                <ConfirmDialog
+                    open={showCancelConfirmation}
+                    title="Rezervasyonu iptal et"
+                    description="Bu rezervasyonu iptal etmek istediğinize emin misiniz? Bu işlem geri alınamaz."
+                    confirmLabel="Rezervasyonu İptal Et"
+                    danger
+                    loading={cancelMutation.isPending}
+                    onCancel={() => setShowCancelConfirmation(false)}
+                    onConfirm={() => {
+                        cancelMutation.mutate(selectedReservation.id);
+                        setShowCancelConfirmation(false);
+                    }}
+                />
+            )}
 
             {showFormModal && (
                 <div
@@ -1393,15 +1454,7 @@ export default function Reservations() {
                                     </button>
 
                                     <button
-                                        onClick={() => {
-                                            const confirmed = window.confirm(
-                                                "Bu rezervasyonu iptal etmek istediğinize emin misiniz?"
-                                            );
-
-                                            if (confirmed) {
-                                                cancelMutation.mutate(selectedReservation.id);
-                                            }
-                                        }}
+                                        onClick={() => setShowCancelConfirmation(true)}
                                         disabled={cancelMutation.isPending}
                                         className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-3.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                                     >

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2, Search } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Pie, PieChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import api from "../services/api";
+import { PageHeader } from "../components/UI";
 
 const money = (n: number) => new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
 const date = (v?: string | null) => v ? new Date(v).toLocaleDateString("tr-TR") : "-";
@@ -26,7 +27,7 @@ export default function AdminExpenses() {
     const s = summary.data;
     return (
         <div className="space-y-6">
-            <div><p className="text-xs font-bold uppercase text-[#974CE0]">SuperAdmin</p><h1 className="mt-2 text-3xl font-bold text-[#240046]">Gider ve Finansal Yönetim</h1></div>
+            <PageHeader eyebrow="SuperAdmin" title="Gider ve Finansal Yönetim" description="Platform genelindeki harcamaları, kategorileri ve aile bazlı dağılımı izleyin." />
             {summary.isLoading ? <Loader2 className="mx-auto animate-spin text-[#974CE0]" /> : (
                 <>
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -47,7 +48,17 @@ export default function AdminExpenses() {
 
             <div className="flex flex-col gap-3 rounded-2xl border bg-white p-4 md:flex-row"><div className="relative flex-1"><Search className="absolute left-3 top-3 text-gray-400" size={18} /><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Aile, araç, plaka veya kategori" className="w-full rounded-xl border py-2.5 pl-10 pr-3 text-sm" /></div><select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-xl border px-3 text-sm"><option value="all">Tüm giderler</option><option value="active">Aktif</option><option value="inactive">Pasif</option></select></div>
             {list.isLoading ? <Loader2 className="mx-auto animate-spin text-[#974CE0]" /> : list.isError ? <p>Giderler yüklenemedi.</p> : (
-                <div className="overflow-hidden rounded-2xl border bg-white"><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="p-4">Aile / Araç</th><th className="p-4">Kategori</th><th className="p-4">Tarih</th><th className="p-4">Tutar</th><th className="p-4">Durum</th></tr></thead><tbody>{list.data.items.map((e: any) => <tr key={e.id} className="border-t"><td className="p-4"><p className="font-semibold">{e.familyName}</p><p className="text-xs text-gray-500">{e.vehicleName} · {e.plateNumber}</p></td><td className="p-4">{e.categoryName}</td><td className="p-4">{date(e.expenseDate)}</td><td className="p-4 font-bold">{money(e.amount)}</td><td className="p-4">{e.isActive ? "Aktif" : "Pasif"}</td></tr>)}</tbody></table></div></div>
+                <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(36,0,70,0.04)]">
+                    <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50/80 text-xs text-slate-500"><tr><th className="p-4">Aile / Araç</th><th className="p-4">Kategori</th><th className="p-4">Tarih</th><th className="p-4">Tutar</th><th className="p-4">Durum</th></tr></thead><tbody>{list.data.items.map((e: any) => <tr key={e.id} className="border-t"><td className="p-4"><p className="font-semibold">{e.familyName}</p><p className="text-xs text-gray-500">{e.vehicleName} · {e.plateNumber}</p></td><td className="p-4">{e.categoryName}</td><td className="p-4">{date(e.expenseDate)}</td><td className="p-4 font-bold">{money(e.amount)}</td><td className="p-4">{e.isActive ? "Aktif" : "Pasif"}</td></tr>)}</tbody></table></div>
+                    <div className="flex items-center justify-between border-t px-4 py-3 text-xs text-slate-500">
+                        <span>{list.data.totalCount} gider</span>
+                        <div className="flex items-center gap-2">
+                            <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Önceki</button>
+                            <span>{page}/{list.data.totalPages || 1}</span>
+                            <button disabled={page >= list.data.totalPages} onClick={() => setPage(page + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sonraki</button>
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     );

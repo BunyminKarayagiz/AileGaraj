@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Loader2, Search } from "lucide-react";
 import api from "../services/api";
+import { PageHeader } from "../components/UI";
 
 const date = (v?: string | null) => v ? new Date(v).toLocaleString("tr-TR") : "-";
 
@@ -44,12 +45,21 @@ export default function AdminReservations() {
 
     return (
         <div className="space-y-6">
-            <div><p className="text-xs font-bold uppercase text-[#974CE0]">SuperAdmin</p><h1 className="mt-2 text-3xl font-bold text-[#240046]">Rezervasyon İzleme</h1></div>
+            <PageHeader eyebrow="SuperAdmin" title="Rezervasyon İzleme" description="Tüm ailelerin araç kullanımını ve çakışan rezervasyonları inceleyin." />
             <div className="flex flex-col gap-3 rounded-2xl border bg-white p-4 md:flex-row"><div className="relative flex-1"><Search className="absolute left-3 top-3 text-gray-400" size={18} /><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Aile, kullanıcı, araç veya plaka" className="w-full rounded-xl border py-2.5 pl-10 pr-3 text-sm" /></div><select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-xl border px-3 text-sm"><option value="all">Tüm durumlar</option><option value="Reserved">Rezerve</option><option value="Completed">Tamamlandı</option><option value="Cancelled">İptal edildi</option></select></div>
             {list.isLoading ? <Loader2 className="mx-auto animate-spin text-[#974CE0]" /> : list.isError ? <div>Liste yüklenemedi.</div> : (
-                <div className="overflow-hidden rounded-2xl border bg-white"><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="p-4">Araç</th><th className="p-4">Aile / Kullanıcı</th><th className="p-4">Tarih</th><th className="p-4">Durum</th><th className="p-4">İşlem</th></tr></thead><tbody>{list.data.items.map((r: any) => (
+                <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(36,0,70,0.04)]"><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50/80 text-xs text-slate-500"><tr><th className="p-4">Araç</th><th className="p-4">Aile / Kullanıcı</th><th className="p-4">Tarih</th><th className="p-4">Durum</th><th className="p-4">İşlem</th></tr></thead><tbody>{list.data.items.map((r: any) => (
                     <tr key={r.id} className="border-t"><td className="p-4"><p className="font-semibold">{r.vehicleName}</p><p className="text-xs text-gray-500">{r.plateNumber}</p></td><td className="p-4"><p>{r.familyName}</p><p className="text-xs text-gray-500">{r.memberName}</p></td><td className="p-4 text-xs">{date(r.startDate)}<br />{date(r.endDate)}</td><td className="p-4"><span className="flex items-center gap-1"><span className="text-xs">{r.status}</span>{r.hasConflict ? <AlertTriangle size={15} className="text-red-500" /> : null}</span></td><td className="p-4"><button onClick={() => navigate(`/admin/reservations/${r.id}`)} className="text-xs font-semibold text-[#5A189A]">Detay</button></td></tr>
-                ))}</tbody></table></div></div>
+                ))}</tbody></table></div>
+                    <div className="flex items-center justify-between border-t px-4 py-3 text-xs text-slate-500">
+                        <span>{list.data.totalCount} rezervasyon</span>
+                        <div className="flex items-center gap-2">
+                            <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Önceki</button>
+                            <span>{page}/{list.data.totalPages || 1}</span>
+                            <button disabled={page >= list.data.totalPages} onClick={() => setPage(page + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sonraki</button>
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     );

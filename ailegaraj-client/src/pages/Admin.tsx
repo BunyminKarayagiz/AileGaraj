@@ -30,6 +30,7 @@ import {
 } from "recharts";
 
 import api from "../services/api";
+import { PageHeader } from "../components/UI";
 
 interface AdminDashboardResponse {
     statistics: {
@@ -223,29 +224,17 @@ export default function Admin() {
     return (
         <div className="space-y-8 pb-8">
             {/* Header */}
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div>
-                    <div className="flex items-center gap-2">
-                        <span className="rounded-lg bg-[#F3EAFE] p-2 text-[#5A189A]">
-                            <TrendingUp size={20} />
-                        </span>
-                        <span className="text-xs font-bold uppercase tracking-wider text-[#974CE0]">
-                            SuperAdmin
-                        </span>
-                    </div>
-                    <h1 className="mt-3 text-2xl font-bold text-[#240046] sm:text-3xl">
-                        Yönetim Paneli
-                    </h1>
-                    <p className="mt-1 text-sm text-gray-500">
-                        AileGaraj platformunun genel durumunu buradan takip edebilirsin.
-                    </p>
-                </div>
-
+            <PageHeader
+                eyebrow="SuperAdmin"
+                title="Yönetim Paneli"
+                description="AileGaraj platformunun genel durumunu, büyümesini ve finansal verilerini takip edin."
+                action={
                 <div className="flex items-center gap-2 self-start rounded-xl border border-gray-100 bg-white px-4 py-2.5 text-xs text-gray-500 shadow-sm sm:self-auto">
                     <Clock size={15} className="text-[#974CE0]" />
                     Güncel platform istatistikleri
                 </div>
-            </div>
+                }
+            />
 
             {/* User statistics */}
             <section className="space-y-4">

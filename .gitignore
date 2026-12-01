@@ -2,6 +2,7 @@
 # .NET
 **/bin/
 **/obj/
+**/TestResults/
 **/.vs/
 **/Properties/launchSettings.json
 

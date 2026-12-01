@@ -18,6 +18,8 @@ using AileGaraj.Api.Services.Verification.Options;
 using AileGaraj.Api.Services.Verification.Senders;
 using AileGaraj.Api.Services.Verification.Handlers;
 using AileGaraj.Api.Services.Verification.Requests;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -39,6 +41,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
     options.Password.RequiredLength = 8;
     options.Password.RequireDigit = true;
     options.Password.RequireUppercase = true;
+    options.SignIn.RequireConfirmedEmail = true;
 
     // Hatalı giriş koruması
     options.Lockout.MaxFailedAccessAttempts = 5;
@@ -116,6 +119,31 @@ builder.Services
 
 // Controller ve Swagger
 builder.Services.AddControllers();
+builder.Services.AddHealthChecks();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        await context.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            message = "Çok fazla istek gönderildi. Lütfen kısa bir süre sonra tekrar deneyin."
+        }, cancellationToken);
+    };
+
+    options.AddPolicy("auth", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                AutoReplenishment = true
+            }));
+});
 
 var frontendBaseUrl = builder.Configuration["Frontend:BaseUrl"]
     ?? "http://localhost:5173";
@@ -207,10 +235,13 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseCors("Frontend");
+app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<SessionValidationMiddleware>();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
+app.MapHealthChecks("/health");
 
 app.Run();

@@ -1,7 +1,9 @@
 ﻿
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { CarFront, Mail, Lock, ArrowRight } from "lucide-react";
+import { CarFront, Mail, Lock, ArrowRight, ShieldCheck } from "lucide-react";
+import { motion } from "framer-motion";
+import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 
 function Login() {
@@ -21,39 +23,55 @@ function Login() {
         try {
             await login({ email, password });
             navigate("/dashboard");
-        } catch (err: any) {
-            setError(
-                err.response?.data?.message ||
-                err.response?.data?.title ||
-                "Giriş başarısız. E-posta veya şifrenizi kontrol edin."
-            );
+        } catch (err: unknown) {
+            if (axios.isAxiosError<{ message?: string; title?: string; code?: string }>(err)) {
+                if (err.response?.data?.code === "EMAIL_NOT_CONFIRMED") {
+                    navigate("/check-email", { state: { email } });
+                    return;
+                }
+                setError(
+                    err.response?.data?.message ||
+                    err.response?.data?.title ||
+                    "Giriş başarısız. E-posta veya şifrenizi kontrol edin."
+                );
+            } else {
+                setError("Giriş başarısız. E-posta veya şifrenizi kontrol edin.");
+            }
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="min-h-screen grid lg:grid-cols-2 bg-white">
-            <div className="hidden lg:flex flex-col justify-between bg-[#240046] p-12 text-white">
+        <div className="min-h-screen grid lg:grid-cols-[1.05fr_0.95fr] bg-[#f8f8fc]">
+            <div className="relative hidden overflow-hidden lg:flex flex-col justify-between bg-[#240046] p-12 text-white">
+                <div className="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-[#974CE0]/25 blur-3xl" />
+                <div className="absolute bottom-20 right-20 h-64 w-64 rounded-full bg-[#E1FF00]/10 blur-3xl" />
                 <div className="flex items-center gap-3">
-                    <div className="bg-[#E1FF00] text-[#240046] p-2 rounded-xl">
-                        <CarFront size={28} />
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E1FF00] text-[#240046] shadow-lg">
+                        <CarFront size={27} />
                     </div>
                     <span className="text-2xl font-bold">AileGaraj</span>
                 </div>
 
-                <div className="max-w-lg">
-                    <div className="text-[#E1FF00] font-semibold mb-4">
+                <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.6 }}
+                    className="relative max-w-xl"
+                >
+                    <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-[#E1FF00]">
+                        <ShieldCheck size={16} />
                         Aileniz için akıllı araç yönetimi
                     </div>
-                    <h1 className="text-5xl font-bold leading-tight mb-6">
+                    <h1 className="text-5xl font-bold leading-[1.08] tracking-tight mb-6">
                         Ailenizin tüm yolculukları tek yerde.
                     </h1>
-                    <p className="text-purple-200 text-lg leading-relaxed">
+                    <p className="max-w-lg text-lg leading-relaxed text-purple-200">
                         Araçlarınızı yönetin, rezervasyonlarınızı planlayın
                         ve aile harcamalarınızı kolayca takip edin.
                     </p>
-                </div>
+                </motion.div>
 
                 <p className="text-purple-300 text-sm">
                     © 2026 AileGaraj. Tüm hakları saklıdır.
@@ -61,7 +79,12 @@ function Login() {
             </div>
 
             <div className="flex items-center justify-center p-6 sm:p-12">
-                <div className="w-full max-w-md">
+                <motion.div
+                    initial={{ opacity: 0, x: 12 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.45 }}
+                    className="w-full max-w-md rounded-[2rem] border border-white bg-white p-7 shadow-[0_20px_70px_rgba(36,0,70,0.08)] sm:p-10"
+                >
                     <div className="lg:hidden flex items-center gap-2 mb-12">
                         <CarFront className="text-[#5A189A]" size={32} />
                         <span className="text-2xl font-bold text-[#240046]">
@@ -83,7 +106,7 @@ function Login() {
                             <label className="block text-sm font-semibold mb-2 text-gray-700">
                                 E-posta adresi
                             </label>
-                            <div className="flex items-center border border-gray-200 rounded-xl px-4 focus-within:border-[#974CE0] transition">
+                            <div className="flex items-center rounded-xl border border-slate-200 bg-white px-4 focus-within:border-[#974CE0] focus-within:ring-2 focus-within:ring-[#974CE0]/10 transition">
                                 <Mail size={19} className="text-gray-400" />
                                 <input
                                     type="email"
@@ -97,10 +120,15 @@ function Login() {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-semibold mb-2 text-gray-700">
-                                Şifre
-                            </label>
-                            <div className="flex items-center border border-gray-200 rounded-xl px-4 focus-within:border-[#974CE0] transition">
+                            <div className="mb-2 flex items-center justify-between">
+                                <label className="block text-sm font-semibold text-gray-700">
+                                    Şifre
+                                </label>
+                                <Link to="/forgot-password" className="text-xs font-semibold text-[#7B2CBF] hover:underline">
+                                    Şifremi unuttum
+                                </Link>
+                            </div>
+                            <div className="flex items-center rounded-xl border border-slate-200 bg-white px-4 focus-within:border-[#974CE0] focus-within:ring-2 focus-within:ring-[#974CE0]/10 transition">
                                 <Lock size={19} className="text-gray-400" />
                                 <input
                                     type="password"
@@ -138,7 +166,7 @@ function Login() {
                             Kayıt Ol
                         </Link>
                     </p>
-                </div>
+                </motion.div>
             </div>
         </div>
     );

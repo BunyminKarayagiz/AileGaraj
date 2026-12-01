@@ -67,6 +67,13 @@ AileGaraj/
 │   ├── Middleware/
 │   ├── Models/
 │   └── Services/
+├── AileGaraj.Api.Tests/
+│   ├── JwtTokenServiceTests.cs
+│   ├── ReservationsControllerTests.cs
+│   ├── ExpensesControllerTests.cs
+│   ├── FamilyAuthorizationTests.cs
+│   ├── FamilyMemberPermissionsControllerTests.cs
+│   └── ReportsControllerTests.cs
 ├── ailegaraj-client/
 │   ├── public/
 │   └── src/
@@ -84,6 +91,20 @@ AileGaraj/
 - Microsoft SQL Server
 - Node.js 20.19+ veya 22.12+ ve npm
 - EF Core CLI (`dotnet-ef` 10.x)
+
+## Testler
+
+Backend testlerini depo kök dizininden çalıştırın:
+
+```bash
+dotnet test AileGaraj.Api.Tests/AileGaraj.Api.Tests.csproj
+```
+
+İzin testleri varsayılan izinleri, yönetici/üye izin geçişlerini ve
+controller'lardaki izinli/engellenen erişimleri doğrular.
+
+GitHub Actions her push ve pull request'te .NET 10 testlerini, frontend lint
+kontrolünü ve production build'ini çalıştırır.
 
 ## Kurulum ve çalıştırma
 

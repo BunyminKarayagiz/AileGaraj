@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
@@ -7,6 +6,7 @@ import {
     Search, ShieldCheck, UserCheck, UserX,
 } from "lucide-react";
 import api from "../services/api";
+import { ConfirmDialog, PageHeader, Toast } from "../components/UI";
 
 interface PagedUsers {
     items: UserRow[];
@@ -30,6 +30,21 @@ interface UserRow {
     activeSessionCount: number;
 }
 
+interface MembershipRow {
+    id: number;
+    familyName: string;
+    role: string;
+    isActive: boolean;
+    joinedAt: string;
+}
+
+interface SessionRow {
+    id: number;
+    deviceInfo: string | null;
+    lastActivityAt: string | null;
+    isActive: boolean;
+}
+
 const date = (value?: string | null) =>
     value ? new Date(value).toLocaleString("tr-TR") : "-";
 
@@ -41,6 +56,10 @@ export default function AdminUsers() {
     const [status, setStatus] = useState("all");
     const [verified, setVerified] = useState("all");
     const [page, setPage] = useState(1);
+    const [confirmation, setConfirmation] = useState<
+        null | { kind: "active" | "sessions" | "admin"; userId: string; active: boolean }
+    >(null);
+    const [toast, setToast] = useState("");
 
     const list = useQuery({
         queryKey: ["admin-users", search, status, verified, page],
@@ -71,11 +90,19 @@ export default function AdminUsers() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["admin-users"] });
             queryClient.invalidateQueries({ queryKey: ["admin-user-detail"] });
+            setConfirmation(null);
+            setToast("Kullanıcı durumu güncellendi.");
+            window.setTimeout(() => setToast(""), 2600);
         },
     });
     const revoke = useMutation({
         mutationFn: (userId: string) => api.post(`/admin/users/${userId}/revoke-sessions`),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin-user-detail"] }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["admin-user-detail"] });
+            setConfirmation(null);
+            setToast("Kullanıcının oturumları sonlandırıldı.");
+            window.setTimeout(() => setToast(""), 2600);
+        },
     });
     const setAdmin = useMutation({
         mutationFn: ({ userId, active }: { userId: string; active: boolean }) =>
@@ -83,6 +110,9 @@ export default function AdminUsers() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["admin-users"] });
             queryClient.invalidateQueries({ queryKey: ["admin-user-detail"] });
+            setConfirmation(null);
+            setToast("Super Admin yetkisi güncellendi.");
+            window.setTimeout(() => setToast(""), 2600);
         },
     });
 
@@ -104,13 +134,13 @@ export default function AdminUsers() {
                             <p className="mt-1 text-xs text-gray-400">{u.phoneNumber || "Telefon yok"}</p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                            <button onClick={() => setActive.mutate({ userId: id, active: !u.isActive })} className="rounded-xl border px-4 py-2 text-sm font-semibold">
+                            <button onClick={() => setConfirmation({ kind: "active", userId: id, active: !u.isActive })} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-[#974CE0]/40">
                                 {u.isActive ? "Pasifleştir" : "Aktifleştir"}
                             </button>
-                            <button onClick={() => revoke.mutate(id)} className="rounded-xl border px-4 py-2 text-sm font-semibold">
+                            <button onClick={() => setConfirmation({ kind: "sessions", userId: id, active: false })} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-[#974CE0]/40">
                                 Oturumları sonlandır
                             </button>
-                            <button onClick={() => setAdmin.mutate({ userId: id, active: !d.roles.includes("SuperAdmin") })} className="rounded-xl bg-[#5A189A] px-4 py-2 text-sm font-semibold text-white">
+                            <button onClick={() => setConfirmation({ kind: "admin", userId: id, active: !d.roles.includes("SuperAdmin") })} className="rounded-xl bg-[#5A189A] px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-purple-950/10">
                                 {d.roles.includes("SuperAdmin") ? "Super Admin kaldır" : "Super Admin yap"}
                             </button>
                         </div>
@@ -125,24 +155,40 @@ export default function AdminUsers() {
                 <div className="grid gap-6 lg:grid-cols-2">
                     <div className="rounded-2xl border border-gray-100 bg-white p-5">
                         <h2 className="font-bold text-[#240046]">Aile üyelikleri</h2>
-                        <div className="mt-4 space-y-2">{d.memberships.map((m: any) => (
+                        <div className="mt-4 space-y-2">{(d.memberships as MembershipRow[]).map((m) => (
                             <div key={m.id} className="rounded-xl border p-3"><p className="font-semibold">{m.familyName}</p><p className="text-xs text-gray-500">{m.role} · {m.isActive ? "Aktif" : "Pasif"} · {date(m.joinedAt)}</p></div>
                         ))}</div>
                     </div>
                     <div className="rounded-2xl border border-gray-100 bg-white p-5">
                         <h2 className="font-bold text-[#240046]">Oturumlar</h2>
-                        <div className="mt-4 space-y-2">{d.sessions.map((s: any) => (
+                        <div className="mt-4 space-y-2">{(d.sessions as SessionRow[]).map((s) => (
                             <div key={s.id} className="rounded-xl border p-3"><p className="font-semibold">{s.deviceInfo || "Bilinmeyen cihaz"}</p><p className="text-xs text-gray-500">{date(s.lastActivityAt)} · {s.isActive ? "Aktif" : "Sonlandırılmış"}</p></div>
                         ))}</div>
                     </div>
                 </div>
+                <ConfirmDialog
+                    open={confirmation !== null}
+                    title={confirmation?.kind === "sessions" ? "Oturumları sonlandır" : confirmation?.kind === "admin" ? "Super Admin yetkisini değiştir" : "Kullanıcı durumunu değiştir"}
+                    description={confirmation?.kind === "sessions" ? "Bu kullanıcının tüm aktif oturumları geçersiz olacak." : confirmation?.kind === "admin" ? "Bu kullanıcının yönetim yetkileri değiştirilecek." : `Hesap ${confirmation?.active ? "aktifleştirilecek" : "pasifleştirilecek"}.`}
+                    confirmLabel="Onayla"
+                    danger={confirmation?.kind !== "admin"}
+                    loading={setActive.isPending || revoke.isPending || setAdmin.isPending}
+                    onCancel={() => setConfirmation(null)}
+                    onConfirm={() => {
+                        if (!confirmation) return;
+                        if (confirmation.kind === "active") setActive.mutate({ userId: confirmation.userId, active: confirmation.active });
+                        if (confirmation.kind === "sessions") revoke.mutate(confirmation.userId);
+                        if (confirmation.kind === "admin") setAdmin.mutate({ userId: confirmation.userId, active: confirmation.active });
+                    }}
+                />
+                <Toast message={toast} visible={Boolean(toast)} />
             </div>
         );
     }
 
     return (
         <div className="space-y-6">
-            <div><p className="text-xs font-bold uppercase text-[#974CE0]">SuperAdmin</p><h1 className="mt-2 text-3xl font-bold text-[#240046]">Kullanıcı Yönetimi</h1></div>
+            <PageHeader eyebrow="SuperAdmin" title="Kullanıcı Yönetimi" description="Hesap durumlarını, doğrulamaları ve yönetici yetkilerini yönetin." />
             <div className="flex flex-col gap-3 rounded-2xl border bg-white p-4 md:flex-row">
                 <div className="relative flex-1"><Search className="absolute left-3 top-3 text-gray-400" size={18} /><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Ad, soyad, e-posta veya telefon" className="w-full rounded-xl border py-2.5 pl-10 pr-3 text-sm" /></div>
                 <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-xl border px-3 text-sm"><option value="all">Tüm hesaplar</option><option value="active">Aktif</option><option value="inactive">Pasif</option></select>
@@ -164,6 +210,22 @@ export default function AdminUsers() {
                     <div className="flex items-center justify-between border-t p-4 text-xs"><span>{list.data?.totalCount} kullanıcı</span><div className="flex gap-2"><button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Önceki</button><span className="px-2 py-2">{page}/{list.data?.totalPages || 1}</span><button disabled={page >= (list.data?.totalPages || 1)} onClick={() => setPage(page + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sonraki</button></div></div>
                 </div>
             )}
+            <ConfirmDialog
+                open={confirmation !== null}
+                title="Kullanıcı işlemini onayla"
+                description="Bu işlem kullanıcı hesabında kalıcı bir durum değişikliği yapabilir."
+                confirmLabel="Onayla"
+                danger
+                loading={setActive.isPending || revoke.isPending || setAdmin.isPending}
+                onCancel={() => setConfirmation(null)}
+                onConfirm={() => {
+                    if (!confirmation) return;
+                    if (confirmation.kind === "active") setActive.mutate({ userId: confirmation.userId, active: confirmation.active });
+                    if (confirmation.kind === "sessions") revoke.mutate(confirmation.userId);
+                    if (confirmation.kind === "admin") setAdmin.mutate({ userId: confirmation.userId, active: confirmation.active });
+                }}
+            />
+            <Toast message={toast} visible={Boolean(toast)} />
         </div>
     );
 }
