@@ -15,10 +15,29 @@ import {
     House,
     ShieldCheck,
     Activity,
+    Bell,
+    CheckCheck,
 } from "lucide-react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import api from "../services/api";
+
+interface NotificationItem {
+    id: number;
+    type: string;
+    title: string;
+    message: string;
+    relatedEntityType: string | null;
+    relatedEntityId: number | null;
+    createdAt: string;
+    readAt: string | null;
+}
+
+interface UnreadCountResponse {
+    count: number;
+}
 
 const userNavigation = [
     { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
@@ -45,9 +64,72 @@ export default function AppLayout() {
 
     const { user, logout } = useAuth();
     const location = useLocation();
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const [notificationsOpen, setNotificationsOpen] = useState(false);
 
     const isSuperAdmin =
         user?.roles?.includes("SuperAdmin") ?? false;
+
+    const { data: notifications = [] } = useQuery({
+        queryKey: ["notifications"],
+        queryFn: async () => {
+            const response = await api.get<NotificationItem[]>("/notifications");
+            return response.data;
+        },
+        refetchInterval: 30_000,
+    });
+
+    const { data: unreadCount = { count: 0 } } = useQuery({
+        queryKey: ["notifications-unread-count"],
+        queryFn: async () => {
+            const response = await api.get<UnreadCountResponse>(
+                "/notifications/unread-count"
+            );
+            return response.data;
+        },
+        refetchInterval: 30_000,
+    });
+
+    const markAsReadMutation = useMutation({
+        mutationFn: (id: number) => api.patch(`/notifications/${id}/read`),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+            void queryClient.invalidateQueries({
+                queryKey: ["notifications-unread-count"],
+            });
+        },
+    });
+
+    const markAllAsReadMutation = useMutation({
+        mutationFn: () => api.post("/notifications/read-all"),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+            void queryClient.invalidateQueries({
+                queryKey: ["notifications-unread-count"],
+            });
+        },
+    });
+
+    const handleNotificationClick = (notification: NotificationItem) => {
+        if (!notification.readAt) {
+            markAsReadMutation.mutate(notification.id);
+        }
+
+        setNotificationsOpen(false);
+
+        if (notification.relatedEntityType === "Reservation") {
+            navigate("/reservations");
+        } else if (notification.relatedEntityType === "Expense") {
+            navigate("/expenses");
+        } else if (notification.relatedEntityType === "ExpenseCategory") {
+            navigate("/expenses");
+        } else if (notification.relatedEntityType === "Vehicle") {
+            navigate("/vehicles");
+        } else if (notification.relatedEntityType === "Family") {
+            navigate("/family");
+        }
+    };
 
     const navigation = isSuperAdmin
         ? adminNavigation
@@ -215,6 +297,104 @@ export default function AppLayout() {
                     </div>
 
                     <div className="flex items-center gap-3">
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={() => setNotificationsOpen((open) => !open)}
+                                aria-label={`Bildirimler, okunmamış: ${unreadCount.count}`}
+                                aria-expanded={notificationsOpen}
+                                className="relative flex h-10 w-10 items-center justify-center rounded-xl text-gray-500 hover:bg-purple-50 hover:text-[#5A189A]"
+                            >
+                                <Bell size={20} />
+                                {unreadCount.count > 0 && (
+                                    <span className="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                                        {unreadCount.count > 99
+                                            ? "99+"
+                                            : unreadCount.count}
+                                    </span>
+                                )}
+                            </button>
+
+                            {notificationsOpen && (
+                                <div className="absolute right-0 top-12 z-50 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xl">
+                                    <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+                                        <div>
+                                            <h3 className="font-bold text-[#240046]">
+                                                Bildirimler
+                                            </h3>
+                                            <p className="text-xs text-gray-500">
+                                                {unreadCount.count} okunmamış
+                                            </p>
+                                        </div>
+                                        {unreadCount.count > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    markAllAsReadMutation.mutate()
+                                                }
+                                                disabled={markAllAsReadMutation.isPending}
+                                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#5A189A] hover:bg-purple-50 disabled:opacity-50"
+                                            >
+                                                <CheckCheck size={15} />
+                                                Tümünü oku
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <div className="max-h-[min(28rem,70vh)] overflow-y-auto">
+                                        {notifications.length === 0 ? (
+                                            <p className="px-5 py-8 text-center text-sm text-gray-500">
+                                                Henüz bildirimin yok.
+                                            </p>
+                                        ) : (
+                                            notifications.map((notification) => (
+                                                <button
+                                                    key={notification.id}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleNotificationClick(notification)
+                                                    }
+                                                    className={`block w-full border-b border-gray-50 px-4 py-3 text-left last:border-0 hover:bg-purple-50 ${
+                                                        notification.readAt
+                                                            ? "bg-white"
+                                                            : "bg-purple-50/60"
+                                                    }`}
+                                                >
+                                                    <div className="flex items-start gap-3">
+                                                        <span
+                                                            className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                                                                notification.readAt
+                                                                    ? "bg-transparent"
+                                                                    : "bg-[#974CE0]"
+                                                            }`}
+                                                        />
+                                                        <span className="min-w-0 flex-1">
+                                                            <span className="block text-sm font-semibold text-[#240046]">
+                                                                {notification.title}
+                                                            </span>
+                                                            <span className="mt-1 block text-xs leading-5 text-gray-600">
+                                                                {notification.message}
+                                                            </span>
+                                                            <span className="mt-1.5 block text-[11px] text-gray-400">
+                                                                {new Date(
+                                                                    notification.createdAt
+                                                                ).toLocaleString("tr-TR", {
+                                                                    day: "2-digit",
+                                                                    month: "2-digit",
+                                                                    hour: "2-digit",
+                                                                    minute: "2-digit",
+                                                                })}
+                                                            </span>
+                                                        </span>
+                                                    </div>
+                                                </button>
+                                            ))
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
                         {isSuperAdmin && (
                             <div className="hidden sm:flex items-center gap-1.5 rounded-full bg-purple-50 px-3 py-1.5 text-[#5A189A]">
                                 <ShieldCheck size={15} />

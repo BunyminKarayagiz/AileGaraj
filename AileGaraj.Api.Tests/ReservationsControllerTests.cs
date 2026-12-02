@@ -4,6 +4,7 @@ using AileGaraj.Api.Controllers;
 using AileGaraj.Api.Data;
 using AileGaraj.Api.DTOs.Reservations;
 using AileGaraj.Api.Models;
+using AileGaraj.Api.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -320,7 +321,10 @@ public class ReservationsControllerTests
         Mock<IFamilyAuthorizationService> authorization,
         FamilyMember currentMembership)
     {
-        var controller = new ReservationsController(context, authorization.Object)
+        var controller = new ReservationsController(
+            context,
+            authorization.Object,
+            new NotificationService(context))
         {
             ControllerContext = new ControllerContext
             {

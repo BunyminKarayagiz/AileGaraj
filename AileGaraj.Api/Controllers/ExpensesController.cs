@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using AileGaraj.Api.Filters;
+using AileGaraj.Api.Services;
+using System.Security.Claims;
 
 namespace AileGaraj.Api.Controllers;
 
@@ -18,13 +20,16 @@ public class ExpensesController : FamilyBaseController
 {
     private readonly ApplicationDbContext _context;
     private readonly IFamilyAuthorizationService _familyAuthorizationService;
+    private readonly INotificationService _notificationService;
 
     public ExpensesController(
         ApplicationDbContext context,
-        IFamilyAuthorizationService familyAuthorizationService)
+        IFamilyAuthorizationService familyAuthorizationService,
+        INotificationService notificationService)
     {
         _context = context;
         _familyAuthorizationService = familyAuthorizationService;
+        _notificationService = notificationService;
     }
 
     // GET: api/expenses
@@ -89,7 +94,8 @@ public class ExpensesController : FamilyBaseController
     [HttpPost]
     [FamilyPermission(PermissionCodes.ExpenseCreate)]
     public async Task<IActionResult> CreateExpense(
-        CreateExpenseRequest request)
+        CreateExpenseRequest request,
+        CancellationToken cancellationToken = default)
     {
         var vehicleExists = await _context.Vehicles.AnyAsync(x =>
             x.Id == request.VehicleId &&
@@ -131,8 +137,24 @@ public class ExpensesController : FamilyBaseController
             IsActive = true
         };
 
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync(cancellationToken);
+
         _context.Expenses.Add(expense);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
+
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.ExpenseCreated,
+            "Yeni gider eklendi",
+            "Aile aracına yeni bir gider kaydı eklendi.",
+            "Expense",
+            expense.Id,
+            cancellationToken);
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Ok(new { message = "Gider kaydı oluşturuldu.", id = expense.Id });
     }
@@ -198,6 +220,16 @@ public class ExpensesController : FamilyBaseController
         expense.Description = request.Description?.Trim();
         expense.UpdatedAt = DateTime.UtcNow;
 
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.ExpenseUpdated,
+            "Gider kaydı güncellendi",
+            "Aile aracına ait bir gider kaydı güncellendi.",
+            "Expense",
+            expense.Id,
+            HttpContext.RequestAborted);
+
         await _context.SaveChangesAsync();
 
         return Ok(new { message = "Gider kaydı güncellendi." });
@@ -230,6 +262,16 @@ public class ExpensesController : FamilyBaseController
         expense.IsActive = false;
         expense.DeactivatedAt = DateTime.UtcNow;
         expense.UpdatedAt = DateTime.UtcNow;
+
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.ExpenseDeactivated,
+            "Gider kaydı pasife alındı",
+            "Aile aracına ait bir gider kaydı pasife alındı.",
+            "Expense",
+            expense.Id,
+            HttpContext.RequestAborted);
 
         await _context.SaveChangesAsync();
 

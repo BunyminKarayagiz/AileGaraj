@@ -4,6 +4,7 @@ using AileGaraj.Api.Controllers;
 using AileGaraj.Api.Data;
 using AileGaraj.Api.DTOs.Expenses;
 using AileGaraj.Api.Models;
+using AileGaraj.Api.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -276,7 +277,10 @@ public class ExpensesControllerTests
         Mock<IFamilyAuthorizationService> authorization,
         FamilyMember currentMembership)
     {
-        var controller = new ExpensesController(context, authorization.Object)
+        var controller = new ExpensesController(
+            context,
+            authorization.Object,
+            new NotificationService(context))
         {
             ControllerContext = new ControllerContext
             {

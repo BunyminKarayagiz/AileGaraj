@@ -9,6 +9,8 @@ using Microsoft.EntityFrameworkCore;
 using AileGaraj.Api.Filters;
 using Microsoft.Data.SqlClient;
 using System.Data;
+using System.Security.Claims;
+using AileGaraj.Api.Services;
 
 namespace AileGaraj.Api.Controllers;
 
@@ -20,13 +22,16 @@ public class ReservationsController : FamilyBaseController
 {
     private readonly ApplicationDbContext _context;
     private readonly IFamilyAuthorizationService _familyAuthorizationService;
+    private readonly INotificationService _notificationService;
 
     public ReservationsController(
         ApplicationDbContext context,
-        IFamilyAuthorizationService familyAuthorizationService)
+        IFamilyAuthorizationService familyAuthorizationService,
+        INotificationService notificationService)
     {
         _context = context;
         _familyAuthorizationService = familyAuthorizationService;
+        _notificationService = notificationService;
     }
 
     // GET: api/reservations
@@ -117,7 +122,8 @@ public class ReservationsController : FamilyBaseController
     [HttpPost]
     [FamilyPermission(PermissionCodes.ReservationCreate)]
     public async Task<IActionResult> CreateReservation(
-        CreateReservationRequest request)
+        CreateReservationRequest request,
+        CancellationToken cancellationToken = default)
     {
         if (request.EndDate <= request.StartDate)
             return BadRequest(new
@@ -137,9 +143,9 @@ public class ReservationsController : FamilyBaseController
         // araya girmesin diye araç bazlı kilit alınır. Kilit, transaction
         // sonlanınca (commit veya rollback) otomatik bırakılır.
         await using var transaction =
-            await _context.Database.BeginTransactionAsync();
+            await _context.Database.BeginTransactionAsync(cancellationToken);
 
-        if (!await TryAcquireVehicleLockAsync(vehicle.Id))
+        if (!await TryAcquireVehicleLockAsync(vehicle.Id, cancellationToken))
             return Conflict(new { message = LockBusyMessage });
 
         var hasConflict = await _context.Reservations
@@ -147,7 +153,7 @@ public class ReservationsController : FamilyBaseController
                 request.VehicleId,
                 request.StartDate,
                 request.EndDate)
-            .AnyAsync();
+            .AnyAsync(cancellationToken);
 
         if (hasConflict)
             return BadRequest(new
@@ -172,8 +178,20 @@ public class ReservationsController : FamilyBaseController
 
         _context.Reservations.Add(reservation);
 
-        await _context.SaveChangesAsync();
-        await transaction.CommitAsync();
+        await _context.SaveChangesAsync(cancellationToken);
+
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.ReservationCreated,
+            "Yeni rezervasyon",
+            $"{vehicle.Brand} {vehicle.Model} için {reservation.Destination} rezervasyonu oluşturuldu.",
+            "Reservation",
+            reservation.Id,
+            cancellationToken);
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Ok(new
         {
@@ -187,12 +205,15 @@ public class ReservationsController : FamilyBaseController
     [HttpPut("{id:int}")]
     public async Task<IActionResult> UpdateReservation(
         int id,
-        UpdateReservationRequest request)
+        UpdateReservationRequest request,
+        CancellationToken cancellationToken = default)
     {
         var reservation = await _context.Reservations
+            .Include(x => x.Vehicle)
             .FirstOrDefaultAsync(x =>
                 x.Id == id &&
-                x.Vehicle.FamilyId == CurrentMembership.FamilyId);
+                x.Vehicle.FamilyId == CurrentMembership.FamilyId,
+                cancellationToken);
 
         if (reservation == null)
             return NotFound(new
@@ -240,13 +261,15 @@ public class ReservationsController : FamilyBaseController
         // Çakışma kontrolü ile kayıt arasında başka bir istek araya girmesin
         // diye araç bazlı kilit alınır (bkz. CreateReservation).
         await using var transaction =
-            await _context.Database.BeginTransactionAsync();
+            await _context.Database.BeginTransactionAsync(cancellationToken);
 
-        if (!await TryAcquireVehicleLockAsync(reservation.VehicleId))
+        if (!await TryAcquireVehicleLockAsync(
+                reservation.VehicleId,
+                cancellationToken))
             return Conflict(new { message = LockBusyMessage });
 
         // Kilidi beklerken rezervasyon iptal edilmiş veya tamamlanmış olabilir.
-        await _context.Entry(reservation).ReloadAsync();
+        await _context.Entry(reservation).ReloadAsync(cancellationToken);
 
         if (reservation.Status != ReservationStatus.Reserved)
             return BadRequest(new
@@ -261,7 +284,7 @@ public class ReservationsController : FamilyBaseController
                 request.StartDate,
                 request.EndDate,
                 excludingReservationId: id)
-            .AnyAsync();
+            .AnyAsync(cancellationToken);
 
         if (hasConflict)
             return BadRequest(new
@@ -274,8 +297,18 @@ public class ReservationsController : FamilyBaseController
         reservation.Destination = request.Destination.Trim();
         reservation.Description = request.Description?.Trim();
 
-        await _context.SaveChangesAsync();
-        await transaction.CommitAsync();
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.ReservationUpdated,
+            "Rezervasyon güncellendi",
+            $"{reservation.Vehicle.Brand} {reservation.Vehicle.Model} rezervasyonunun bilgileri güncellendi.",
+            "Reservation",
+            reservation.Id,
+            cancellationToken);
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Ok(new
         {
@@ -286,13 +319,17 @@ public class ReservationsController : FamilyBaseController
 
     // DELETE: api/reservations/{id}
     [HttpDelete("{id:int}")]
-    public async Task<IActionResult> CancelReservation(int id)
+    public async Task<IActionResult> CancelReservation(
+        int id,
+        CancellationToken cancellationToken = default)
     {
         // Rezervasyonu yalnızca kullanıcının kendi ailesinden getir.
         var reservation = await _context.Reservations
+            .Include(x => x.Vehicle)
             .FirstOrDefaultAsync(x =>
                 x.Id == id &&
-                x.Vehicle.FamilyId == CurrentMembership.FamilyId);
+                x.Vehicle.FamilyId == CurrentMembership.FamilyId,
+                cancellationToken);
 
         if (reservation == null)
             return NotFound(new
@@ -337,7 +374,17 @@ public class ReservationsController : FamilyBaseController
         reservation.CancelledAt = DateTime.UtcNow;
         reservation.CancelledByFamilyMemberId = CurrentMembership.Id;
 
-        await _context.SaveChangesAsync();
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.ReservationCancelled,
+            "Rezervasyon iptal edildi",
+            $"{reservation.Vehicle.Brand} {reservation.Vehicle.Model} rezervasyonu iptal edildi.",
+            "Reservation",
+            reservation.Id,
+            cancellationToken);
+
+        await _context.SaveChangesAsync(cancellationToken);
 
         return Ok(new
         {
@@ -353,7 +400,9 @@ public class ReservationsController : FamilyBaseController
     // bitince otomatik bırakılır. SQL Server'da zaman aralığı için
     // "exclusion constraint" olmadığından çakışmayı veritabanı garanti edemez,
     // bu yüzden uygulama katmanında kilit kullanılır.
-    private async Task<bool> TryAcquireVehicleLockAsync(int vehicleId)
+    private async Task<bool> TryAcquireVehicleLockAsync(
+        int vehicleId,
+        CancellationToken cancellationToken)
     {
         var result = new SqlParameter("@result", SqlDbType.Int)
         {
@@ -370,8 +419,8 @@ public class ReservationsController : FamilyBaseController
             "@LockMode = 'Exclusive', " +
             "@LockOwner = 'Transaction', " +
             "@LockTimeout = 5000;",
-            result,
-            resource);
+            new object[] { result, resource },
+            cancellationToken);
 
         // 0 ve 1: kilit alındı. Negatif değerler: zaman aşımı, deadlock vb.
         return result.Value is int code && code >= 0;

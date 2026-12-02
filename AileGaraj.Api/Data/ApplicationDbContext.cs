@@ -405,6 +405,15 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<Notification>()
             .HasIndex(x => new { x.UserId, x.IsDeleted, x.CreatedAt });
+
+        builder.Entity<Notification>()
+            .Property(x => x.DeduplicationKey)
+            .HasMaxLength(200);
+
+        builder.Entity<Notification>()
+            .HasIndex(x => x.DeduplicationKey)
+            .IsUnique()
+            .HasFilter("[DeduplicationKey] IS NOT NULL");
     }
 
     private static void ConfigureSecurity(ModelBuilder builder)

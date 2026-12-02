@@ -4,6 +4,8 @@ using AileGaraj.Api.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using AileGaraj.Api.Services;
+using System.Security.Claims;
 
 namespace AileGaraj.Api.Controllers;
 
@@ -13,11 +15,14 @@ namespace AileGaraj.Api.Controllers;
 public class FamilyMemberPermissionsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly INotificationService _notificationService;
 
     public FamilyMemberPermissionsController(
-        ApplicationDbContext context)
+        ApplicationDbContext context,
+        INotificationService notificationService)
     {
         _context = context;
+        _notificationService = notificationService;
     }
 
     [HttpGet]
@@ -160,6 +165,8 @@ public class FamilyMemberPermissionsController : ControllerBase
             });
         }
 
+        var permissionsChanged = false;
+
         foreach (var item in request.Permissions)
         {
             var permission = await _context.FamilyMemberPermissions
@@ -169,6 +176,10 @@ public class FamilyMemberPermissionsController : ControllerBase
 
             if (permission == null)
             {
+                permissionsChanged |=
+                    PermissionDefaults.IsAllowedByDefault(item.PermissionCode) !=
+                    item.IsAllowed;
+
                 permission = new FamilyMemberPermission
                 {
                     FamilyMemberId = memberId,
@@ -181,9 +192,22 @@ public class FamilyMemberPermissionsController : ControllerBase
             }
             else
             {
+                permissionsChanged |= permission.IsAllowed != item.IsAllowed;
                 permission.IsAllowed = item.IsAllowed;
                 permission.UpdatedAt = DateTime.UtcNow;
             }
+        }
+
+        if (permissionsChanged)
+        {
+            await _notificationService.QueueForUsersAsync(
+                [targetMember.UserId],
+                NotificationTypes.FamilyMemberPermissionsChanged,
+                "Aile izinlerin güncellendi",
+                "Aile yöneticisi hesap izinlerini güncelledi.",
+                "Family",
+                familyId,
+                HttpContext.RequestAborted);
         }
 
         await _context.SaveChangesAsync();

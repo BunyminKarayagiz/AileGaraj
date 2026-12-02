@@ -15,6 +15,9 @@ finansal veriler merkezi olarak görüntülenebilir ve yönetilebilir.
 - Araç ekleme, düzenleme, pasifleştirme ve görsel yönetimi
 - Araç rezervasyonu; çakışan zaman aralıklarının engellenmesi
 - Rezervasyonları düzenleme, iptal etme ve süresi dolanları otomatik tamamlama
+- Rezervasyon, araç, gider, kategori, aile bilgisi, üye ve izin değişiklikleri
+  için uygulama içi bildirimler
+- Rezervasyon başlamadan bir saat önce rezervasyon sahibine hatırlatma
 - Araç giderleri ve aileye özel gider kategorileri
 - Aile, araç, üye, kategori ve tarih aralığına göre raporlama
 
@@ -36,6 +39,10 @@ Süper Admin rezervasyonları ve giderleri merkezi ekrandan görüntüler; bu
 panelden rezervasyon/gider düzenleme veya silme işlemi yapılmaz.
 Araç pasifleştirme, aracı silmekten farklıdır ve aile kayıtlarının bütünlüğünü
 korur.
+
+Bildirimler kullanıcıya özeldir. Yaklaşan rezervasyon hatırlatmaları dakikada
+bir kontrol edilir ve aynı rezervasyon başlangıç zamanı için yalnızca bir kez
+oluşturulur.
 
 ## Teknolojiler
 

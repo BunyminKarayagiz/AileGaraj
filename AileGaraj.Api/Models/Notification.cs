@@ -17,6 +17,8 @@ public class Notification
 
     public int? RelatedEntityId { get; set; }
 
+    public string? DeduplicationKey { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? ReadAt { get; set; }

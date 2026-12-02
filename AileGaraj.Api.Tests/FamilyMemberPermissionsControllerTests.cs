@@ -2,6 +2,7 @@ using System.Security.Claims;
 using AileGaraj.Api.Controllers;
 using AileGaraj.Api.Data;
 using AileGaraj.Api.Models;
+using AileGaraj.Api.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -45,6 +46,35 @@ public class FamilyMemberPermissionsControllerTests
                 permission.IsAllowed,
                 savedPermissions[permission.PermissionCode]);
         }
+
+        var notification = Assert.Single(await context.Notifications.ToListAsync());
+        Assert.Equal(data.TargetUser.Id, notification.UserId);
+        Assert.Equal(
+            NotificationTypes.FamilyMemberPermissionsChanged,
+            notification.Type);
+    }
+
+    [Fact]
+    public async Task UpdatePermissions_WhenEffectiveValuesDoNotChange_SendsNoNotification()
+    {
+        var data = await CreatePermissionManagementDataAsync();
+        await using var context = data.Context;
+        var controller = CreateController(context, data.AdminUser.Id);
+        var requested = PermissionDefaults.Values
+            .Select(permission => new MemberPermissionItem
+            {
+                PermissionCode = permission.Key,
+                IsAllowed = permission.Value
+            })
+            .ToList();
+
+        var result = await controller.UpdatePermissions(
+            data.Family.Id,
+            data.TargetMember.Id,
+            new UpdateMemberPermissionsRequest { Permissions = requested });
+
+        Assert.IsType<OkObjectResult>(result);
+        Assert.Empty(await context.Notifications.ToListAsync());
     }
 
     [Fact]
@@ -103,7 +133,9 @@ public class FamilyMemberPermissionsControllerTests
         ApplicationDbContext context,
         string userId)
     {
-        var controller = new FamilyMemberPermissionsController(context)
+        var controller = new FamilyMemberPermissionsController(
+            context,
+            new NotificationService(context))
         {
             ControllerContext = new ControllerContext
             {
