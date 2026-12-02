@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using AileGaraj.Api.Services.Verification.Interfaces;
+using AileGaraj.Api.Services;
 
 
 namespace AileGaraj.Api.Controllers;
@@ -19,12 +20,15 @@ public class FamiliesController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly IUserVerificationService _verificationService;
+    private readonly INotificationService _notificationService;
 
     public FamiliesController(ApplicationDbContext context,
-         IUserVerificationService verificationService)
+         IUserVerificationService verificationService,
+         INotificationService notificationService)
     {
         _context = context;
         _verificationService = verificationService;
+        _notificationService = notificationService;
     }
 
     [HttpPost]
@@ -331,6 +335,16 @@ public class FamiliesController : ControllerBase
         _context.FamilyMembers.Add(familyMember);
         _context.FamilyInvitationUses.Add(invitationUse);
 
+        await _notificationService.QueueForFamilyAsync(
+            invitation.FamilyId,
+            userId,
+            NotificationTypes.FamilyMemberJoined,
+            "Aileye yeni üye katıldı",
+            $"{user.FirstName} {user.LastName} aileye katıldı.",
+            "Family",
+            invitation.FamilyId,
+            HttpContext.RequestAborted);
+
         await _context.SaveChangesAsync();
         await transaction.CommitAsync();
 
@@ -366,9 +380,28 @@ public class FamiliesController : ControllerBase
         if (membership.Role != FamilyRoles.Admin)
             return Forbid();
 
-        membership.Family.Name = request.Name.Trim();
-        membership.Family.Description = request.Description?.Trim();
+        var familyName = request.Name.Trim();
+        var description = request.Description?.Trim();
+        var familyChanged =
+            membership.Family.Name != familyName ||
+            membership.Family.Description != description;
+
+        membership.Family.Name = familyName;
+        membership.Family.Description = description;
         membership.Family.UpdatedAt = DateTime.UtcNow;
+
+        if (familyChanged)
+        {
+            await _notificationService.QueueForFamilyAsync(
+                familyId,
+                userId,
+                NotificationTypes.FamilyUpdated,
+                "Aile bilgileri güncellendi",
+                $"Aile bilgileri “{familyName}” olarak güncellendi.",
+                "Family",
+                familyId,
+                HttpContext.RequestAborted);
+        }
 
         await _context.SaveChangesAsync();
 
@@ -470,7 +503,19 @@ public class FamiliesController : ControllerBase
                 });
         }
 
-        targetMember.Role = request.Role;
+        if (targetMember.Role != request.Role)
+        {
+            targetMember.Role = request.Role;
+
+            await _notificationService.QueueForUsersAsync(
+                [targetMember.UserId],
+                NotificationTypes.FamilyMemberRoleChanged,
+                "Aile rolün güncellendi",
+                $"Aile içindeki yeni rolün: {request.Role}.",
+                "Family",
+                familyId,
+                HttpContext.RequestAborted);
+        }
 
         await _context.SaveChangesAsync();
 
@@ -536,6 +581,15 @@ public class FamiliesController : ControllerBase
 
         targetMember.IsActive = false;
         targetMember.LeftAt = DateTime.UtcNow;
+
+        await _notificationService.QueueForUsersAsync(
+            [targetMember.UserId],
+            NotificationTypes.FamilyMemberRemoved,
+            "Aile üyeliğin sonlandırıldı",
+            "Aile yöneticisi aile üyeliğini sonlandırdı.",
+            "Family",
+            familyId,
+            HttpContext.RequestAborted);
 
         await _context.SaveChangesAsync();
 
@@ -605,6 +659,19 @@ public class FamiliesController : ControllerBase
         {
             membership.Family.IsActive = false;
             membership.Family.UpdatedAt = now;
+        }
+
+        if (otherActiveMemberCount > 0)
+        {
+            await _notificationService.QueueForFamilyAsync(
+                familyId,
+                userId,
+                NotificationTypes.FamilyMemberLeft,
+                "Bir üye aileden ayrıldı",
+                $"{membership.FirstNameSnapshot} {membership.LastNameSnapshot} aileden ayrıldı.",
+                "Family",
+                familyId,
+                HttpContext.RequestAborted);
         }
 
         await _context.SaveChangesAsync();

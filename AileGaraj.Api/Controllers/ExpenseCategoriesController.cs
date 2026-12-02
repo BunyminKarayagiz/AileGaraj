@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using AileGaraj.Api.Filters;
+using AileGaraj.Api.Services;
+using System.Security.Claims;
 
 
 namespace AileGaraj.Api.Controllers;
@@ -19,13 +21,16 @@ public class ExpenseCategoriesController : FamilyBaseController
 {
     private readonly ApplicationDbContext _context;
     private readonly IFamilyAuthorizationService _familyAuthorizationService;
+    private readonly INotificationService _notificationService;
 
     public ExpenseCategoriesController(
         ApplicationDbContext context,
-        IFamilyAuthorizationService familyAuthorizationService)
+        IFamilyAuthorizationService familyAuthorizationService,
+        INotificationService notificationService)
     {
         _context = context;
         _familyAuthorizationService = familyAuthorizationService;
+        _notificationService = notificationService;
     }
 
     // GET: api/expensecategories
@@ -73,8 +78,24 @@ public class ExpenseCategoriesController : FamilyBaseController
             IsActive = true
         };
 
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync();
+
         _context.ExpenseCategories.Add(category);
         await _context.SaveChangesAsync();
+
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.ExpenseCategoryCreated,
+            "Gider kategorisi eklendi",
+            $"“{category.Name}” gider kategorisi aileye eklendi.",
+            "ExpenseCategory",
+            category.Id,
+            HttpContext.RequestAborted);
+
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Ok(new ExpenseCategoryResponse
         {
@@ -108,6 +129,16 @@ public class ExpenseCategoriesController : FamilyBaseController
         category.Name = name;
         category.UpdatedAt = DateTime.UtcNow;
 
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.ExpenseCategoryUpdated,
+            "Gider kategorisi güncellendi",
+            $"“{category.Name}” gider kategorisi güncellendi.",
+            "ExpenseCategory",
+            category.Id,
+            HttpContext.RequestAborted);
+
         await _context.SaveChangesAsync();
 
         return Ok(new { message = "Kategori güncellendi." });
@@ -130,6 +161,16 @@ public class ExpenseCategoriesController : FamilyBaseController
         category.IsActive = false;
         category.UpdatedAt = DateTime.UtcNow;
 
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.ExpenseCategoryDeactivated,
+            "Gider kategorisi pasife alındı",
+            $"“{category.Name}” gider kategorisi pasife alındı.",
+            "ExpenseCategory",
+            category.Id,
+            HttpContext.RequestAborted);
+
         await _context.SaveChangesAsync();
 
         return Ok(new { message = "Kategori pasife alındı." });
@@ -151,6 +192,16 @@ public class ExpenseCategoriesController : FamilyBaseController
 
         category.IsActive = true;
         category.UpdatedAt = DateTime.UtcNow;
+
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.ExpenseCategoryActivated,
+            "Gider kategorisi yeniden etkinleştirildi",
+            $"“{category.Name}” gider kategorisi yeniden etkinleştirildi.",
+            "ExpenseCategory",
+            category.Id,
+            HttpContext.RequestAborted);
 
         await _context.SaveChangesAsync();
 

@@ -1,6 +1,29 @@
 @AileGaraj.Api_HostAddress = http://localhost:5138
+@token = replace-with-access-token
 
 GET {{AileGaraj.Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+### Bildirimleri listele
+GET {{AileGaraj.Api_HostAddress}}/api/notifications
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Okunmamış bildirim sayısı
+GET {{AileGaraj.Api_HostAddress}}/api/notifications/unread-count
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Bildirimi okundu işaretle
+PATCH {{AileGaraj.Api_HostAddress}}/api/notifications/1/read
+Authorization: Bearer {{token}}
+
+### Tüm bildirimleri okundu işaretle
+POST {{AileGaraj.Api_HostAddress}}/api/notifications/read-all
+Authorization: Bearer {{token}}
+
+### Bildirimi gizle
+DELETE {{AileGaraj.Api_HostAddress}}/api/notifications/1
+Authorization: Bearer {{token}}

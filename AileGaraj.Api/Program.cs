@@ -86,6 +86,7 @@ var jwtAudience = builder.Configuration["Jwt:Audience"]
 
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<SessionService>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
 
 builder.Services
     .AddAuthentication(options =>

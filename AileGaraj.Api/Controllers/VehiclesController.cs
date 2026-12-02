@@ -22,15 +22,18 @@ public class VehiclesController : FamilyBaseController
     private readonly ApplicationDbContext _context;
     private readonly IFamilyAuthorizationService _familyAuthorizationService;
     private readonly CloudinaryService _cloudinaryService;
+    private readonly INotificationService _notificationService;
 
     public VehiclesController(
          ApplicationDbContext context,
          IFamilyAuthorizationService familyAuthorizationService,
-         CloudinaryService cloudinaryService)
+         CloudinaryService cloudinaryService,
+         INotificationService notificationService)
     {
             _context = context;
             _familyAuthorizationService = familyAuthorizationService;
             _cloudinaryService = cloudinaryService;
+            _notificationService = notificationService;
     }
 
 
@@ -67,7 +70,8 @@ public class VehiclesController : FamilyBaseController
     [HttpPost]
     [FamilyPermission(PermissionCodes.VehicleEdit)]
     public async Task<IActionResult> CreateVehicle(
-        [FromForm] CreateVehicleRequest request)
+        [FromForm] CreateVehicleRequest request,
+        CancellationToken cancellationToken = default)
     {
         var plateNumber = NormalizePlate(request.PlateNumber);
 
@@ -164,8 +168,24 @@ public class VehiclesController : FamilyBaseController
 
         try
         {
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync(cancellationToken);
+
             _context.Vehicles.Add(vehicle);
-            await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(cancellationToken);
+
+            await _notificationService.QueueForFamilyAsync(
+                CurrentMembership.FamilyId,
+                User.FindFirstValue(ClaimTypes.NameIdentifier),
+                NotificationTypes.VehicleCreated,
+                "Aileye araç eklendi",
+                $"{vehicle.Brand} {vehicle.Model} ({vehicle.PlateNumber}) aile araçlarına eklendi.",
+                "Vehicle",
+                vehicle.Id,
+                cancellationToken);
+
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch
         {
@@ -200,7 +220,8 @@ public class VehiclesController : FamilyBaseController
     [FamilyPermission(PermissionCodes.VehicleEdit)]
     public async Task<IActionResult> UpdateVehicle(
         int id,
-        [FromForm] UpdateVehicleRequest request)
+        [FromForm] UpdateVehicleRequest request,
+        CancellationToken cancellationToken = default)
     {
         var vehicle = await _context.Vehicles.FirstOrDefaultAsync(x =>
             x.Id == id &&
@@ -298,12 +319,30 @@ public class VehiclesController : FamilyBaseController
         vehicle.FuelType = request.FuelType.Trim();
         vehicle.Description = request.Description?.Trim();
 
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync(cancellationToken);
+
         try
         {
-            await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(cancellationToken);
+
+            await _notificationService.QueueForFamilyAsync(
+                CurrentMembership.FamilyId,
+                User.FindFirstValue(ClaimTypes.NameIdentifier),
+                NotificationTypes.VehicleUpdated,
+                "Araç bilgileri güncellendi",
+                $"{vehicle.Brand} {vehicle.Model} ({vehicle.PlateNumber}) araç bilgileri güncellendi.",
+                "Vehicle",
+                vehicle.Id,
+                cancellationToken);
+
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch
         {
+            await transaction.RollbackAsync(cancellationToken);
+
             // Veritabanı kaydı başarısızsa yeni yüklenen görseli temizle.
             if (!string.IsNullOrWhiteSpace(newImagePublicId))
             {
@@ -334,7 +373,9 @@ public class VehiclesController : FamilyBaseController
     // DELETE: api/vehicles/{id}
     [HttpDelete("{id:int}")]
     [FamilyPermission(PermissionCodes.VehicleEdit)]
-    public async Task<IActionResult> DeactivateVehicle(int id)
+    public async Task<IActionResult> DeactivateVehicle(
+        int id,
+        CancellationToken cancellationToken = default)
     {
         var vehicle = await _context.Vehicles.FirstOrDefaultAsync(x =>
             x.Id == id &&
@@ -346,7 +387,17 @@ public class VehiclesController : FamilyBaseController
 
         vehicle.IsActive = false;
 
-        await _context.SaveChangesAsync();
+        await _notificationService.QueueForFamilyAsync(
+            CurrentMembership.FamilyId,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            NotificationTypes.VehicleDeactivated,
+            "Araç pasife alındı",
+            $"{vehicle.Brand} {vehicle.Model} ({vehicle.PlateNumber}) aile araçlarından pasife alındı.",
+            "Vehicle",
+            vehicle.Id,
+            cancellationToken);
+
+        await _context.SaveChangesAsync(cancellationToken);
 
         return Ok(new { message = "Araç pasife alındı." });
     }
